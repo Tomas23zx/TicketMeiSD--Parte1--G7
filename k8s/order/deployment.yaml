@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: order
-          image: ghcr.io/luisgsousaa/ticketmei-order:d7aff2eef7257f7c381b4de44658086546b90c8f
+          image: ghcr.io/luisgsousaa/ticketmei-order:e7b449cd1259b601b2ffd28c6833a32156c4ce65
           imagePullPolicy: Always
           ports:
             - name: http
