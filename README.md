@@ -225,6 +225,15 @@ O ConfigMap `catalog-events` fornece `events.json` ao Catalog e ao Inventory.
 No arranque, o Inventory usa esse ficheiro para inicializar o stock dos eventos
 na base de dados SQLite; sem esse ficheiro, as encomendas não chegam a publicar
 mensagens no RabbitMQ.
+O Prometheus recolhe métricas de CPU e memória dos contentores através do
+endpoint cAdvisor do Kubelet, com permissões de leitura dos nós.
+Depois de atualizar uma instalação existente, reinicie Prometheus e Grafana
+para carregar as alterações dos ConfigMaps montados com `subPath`:
+```powershell
+kubectl rollout restart deployment/prometheus deployment/grafana -n ticketmei
+kubectl rollout status deployment/prometheus -n ticketmei
+kubectl rollout status deployment/grafana -n ticketmei
+```
 
 #### 2. Verificar o deployment e os pods
 ```powershell

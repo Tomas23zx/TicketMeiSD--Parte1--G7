@@ -383,8 +383,8 @@
             "uid": "a72340b1-d871-4028-bbf1-1795e3553e62"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{name=~\"api-gateway|catalog\"}[1m])) by (name) * 100",
-          "legendFormat": "{{name}}",
+          "expr": "sum by (service) (label_replace(rate(container_cpu_usage_seconds_total{job=\"cadvisor\",image=~\".*(api-gateway|catalog).*\"}[1m]), \"service\", \"$1\", \"image\", \".*(api-gateway|catalog).*\") or label_replace(rate(container_cpu_usage_seconds_total{job=\"kubernetes-cadvisor\",namespace=\"ticketmei\",pod=~\"api-gateway-.*|catalog-.*\"}[1m]), \"service\", \"$1\", \"pod\", \"(api-gateway|catalog)-.*\")) * 100",
+          "legendFormat": "{{service}}",
           "range": true,
           "refId": "A"
         }
@@ -478,9 +478,9 @@
             "uid": "a72340b1-d871-4028-bbf1-1795e3553e62"
           },
           "editorMode": "code",
-          "expr": "container_memory_usage_bytes{name=~\"api-gateway|catalog\"}",
+          "expr": "sum by (service) (label_replace(container_memory_usage_bytes{job=\"cadvisor\",image=~\".*(api-gateway|catalog).*\"}, \"service\", \"$1\", \"image\", \".*(api-gateway|catalog).*\") or label_replace(container_memory_usage_bytes{job=\"kubernetes-cadvisor\",namespace=\"ticketmei\",pod=~\"api-gateway-.*|catalog-.*\"}, \"service\", \"$1\", \"pod\", \"(api-gateway|catalog)-.*\"))",
           "hide": false,
-          "legendFormat": "{{name}}",
+          "legendFormat": "{{service}}",
           "range": true,
           "refId": "B"
         }

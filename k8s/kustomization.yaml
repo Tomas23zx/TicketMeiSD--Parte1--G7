@@ -26,6 +26,7 @@ resources:
   - inventory/pvc.yaml
   - api-gateway/deployment.yaml
   - api-gateway/service.yaml
+  - monitoring/prometheus-rbac.yaml
   - monitoring/prometheus-configmap.yaml
   - monitoring/prometheus-deployment.yaml
   - monitoring/grafana-deployment.yaml

@@ -587,13 +587,97 @@
             "uid": "a72340b1-d871-4028-bbf1-1795e3553e62"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{name=~\"order|notification|rabbitmq\"}[1m])) by (name) * 100",
-          "legendFormat": "{{name}}",
+          "expr": "sum by (service) (label_replace(rate(container_cpu_usage_seconds_total{job=\"cadvisor\",image=~\".*(order|notification|rabbitmq).*\"}[1m]), \"service\", \"$1\", \"image\", \".*(order|notification|rabbitmq).*\") or label_replace(rate(container_cpu_usage_seconds_total{job=\"kubernetes-cadvisor\",namespace=\"ticketmei\",pod=~\"order-.*|notification-.*|rabbitmq-.*\"}[1m]), \"service\", \"$1\", \"pod\", \"(order|notification|rabbitmq)-.*\")) * 100",
+          "legendFormat": "{{service}}",
           "range": true,
           "refId": "A"
         }
       ],
       "title": "Phase 2 Services CPU Usage (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "a72340b1-d871-4028-bbf1-1795e3553e62"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "smooth",
+            "lineWidth": 1.5,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "a72340b1-d871-4028-bbf1-1795e3553e62"
+          },
+          "editorMode": "code",
+          "expr": "sum by (service) (label_replace(container_memory_usage_bytes{job=\"cadvisor\",image=~\".*(order|notification|rabbitmq).*\"}, \"service\", \"$1\", \"image\", \".*(order|notification|rabbitmq).*\") or label_replace(container_memory_usage_bytes{job=\"kubernetes-cadvisor\",namespace=\"ticketmei\",pod=~\"order-.*|notification-.*|rabbitmq-.*\"}, \"service\", \"$1\", \"pod\", \"(order|notification|rabbitmq)-.*\"))",
+          "legendFormat": "{{service}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Phase 2 Services Memory Usage",
       "type": "timeseries"
     }
   ],
