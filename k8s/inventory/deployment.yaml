@@ -24,10 +24,14 @@ spec:
             - name: DATABASE_PATH
               value: /app/data/inventory.db
             - name: EVENTS_FILE
-              value: /app/data/events.json
+              value: /app/config/events.json
           volumeMounts:
             - name: inventory-data
               mountPath: /app/data
+            - name: events
+              mountPath: /app/config/events.json
+              subPath: events.json
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /metrics
@@ -49,3 +53,6 @@ spec:
         - name: inventory-data
           persistentVolumeClaim:
             claimName: inventory-data
+        - name: events
+          configMap:
+            name: catalog-events

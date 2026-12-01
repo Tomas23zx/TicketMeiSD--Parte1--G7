@@ -221,6 +221,10 @@ docker compose down
 ```powershell
 kubectl apply -k k8s
 ```
+O ConfigMap `catalog-events` fornece `events.json` ao Catalog e ao Inventory.
+No arranque, o Inventory usa esse ficheiro para inicializar o stock dos eventos
+na base de dados SQLite; sem esse ficheiro, as encomendas não chegam a publicar
+mensagens no RabbitMQ.
 
 #### 2. Verificar o deployment e os pods
 ```powershell
