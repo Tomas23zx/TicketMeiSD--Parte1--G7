@@ -335,6 +335,20 @@ kubectl apply -f k8s/load-testing/job-phase2.yaml
 kubectl logs -n ticketmei -f job/ticketmei-load-test-phase2
 ```
 
+**Teste Saga com 1000 checkouts concorrentes:**
+```powershell
+kubectl create configmap ticketmei-k6-saga-1000 --from-file=load-test-saga-1000.js=k6/load-test-saga-1000.js -n ticketmei --dry-run=client -o yaml | kubectl apply -f -
+kubectl delete job ticketmei-load-test-saga-1000 -n ticketmei --ignore-not-found
+kubectl apply -f k8s/load-testing/job-saga-1000.yaml
+kubectl logs -n ticketmei -f job/ticketmei-load-test-saga-1000
+```
+
+O `setup()` cria um evento de teste com 20 bilhetes. O teste passa se houver
+20 checkouts confirmados (`201`), 980 rejeitados por falta de stock (`409`) e
+nenhuma resposta inesperada. O Job não é incluído na Kustomization principal
+para evitar que um sync normal do cluster dispare automaticamente o teste de
+carga.
+
 **Teste do rate limiter (HTTP 429):**
 ```powershell
 kubectl create configmap ticketmei-k6-rate-limit --from-file=rate-limit-test.js=k6/rate-limit-test.js -n ticketmei --dry-run=client -o yaml | kubectl apply -f -
