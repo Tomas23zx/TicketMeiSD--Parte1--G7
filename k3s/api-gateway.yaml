@@ -5,6 +5,11 @@ metadata:
   namespace: grupo07
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: api-gateway
@@ -67,7 +72,7 @@ spec:
               cpu: 50m
               memory: 128Mi
             limits:
-              cpu: 500m
+              cpu: 200m
               memory: 256Mi
 ---
 apiVersion: v1

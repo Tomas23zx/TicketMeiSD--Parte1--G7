@@ -5,6 +5,11 @@ metadata:
   namespace: grupo07
 spec:
   replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: order
@@ -76,7 +81,7 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: "2"
+              cpu: 300m
               memory: 1Gi
       volumes:
         - name: order-data
