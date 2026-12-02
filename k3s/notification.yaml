@@ -21,7 +21,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: notification
-          image: ghcr.io/luisgsousaa/ticketmei-notification:36e54d2b4ebac9eadff2d17ee54ef528da28e89a
+          image: ghcr.io/luisgsousaa/ticketmei-notification:15a689735dadc7dfd949634502d84d1e632fb93c
           imagePullPolicy: Always
           ports:
             - name: http
