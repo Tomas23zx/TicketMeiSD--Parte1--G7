@@ -5,6 +5,8 @@ namespace: grupo07
 
 resources:
   - events-configmap.yaml
+  - network-policies.yaml
+  - ingress.yaml
   - persistent-volumes.yaml
   - redis.yaml
   - api-gateway.yaml

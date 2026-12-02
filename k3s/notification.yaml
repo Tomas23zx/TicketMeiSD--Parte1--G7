@@ -18,6 +18,7 @@ spec:
       labels:
         app: notification
     spec:
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -123,30 +124,3 @@ spec:
     - port: metrics
       path: /metrics
       interval: 60s
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: notification-ingress
-  namespace: grupo07
-spec:
-  podSelector:
-    matchLabels:
-      app: notification
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: grupo07
-      ports:
-        - protocol: TCP
-          port: 8003
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - protocol: TCP
-          port: 9100
