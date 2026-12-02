@@ -6,7 +6,13 @@ from time import perf_counter
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Histogram,
+    generate_latest,
+    start_http_server,
+)
 from redis import RedisError
 from redis.asyncio import Redis
 
@@ -56,6 +62,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+PROMETHEUS_METRICS_PORT = os.getenv("PROMETHEUS_METRICS_PORT")
+
+if PROMETHEUS_METRICS_PORT:
+    start_http_server(int(PROMETHEUS_METRICS_PORT))
+
+
+@app.middleware("http")
+async def keep_metrics_on_dedicated_port(request: Request, call_next):
+    if PROMETHEUS_METRICS_PORT and request.url.path == "/metrics":
+        return Response(status_code=404)
+    return await call_next(request)
 
 
 @app.middleware("http")

@@ -7,17 +7,32 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
+from urllib.parse import quote
 
 import aio_pika
-from fastapi import FastAPI, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from fastapi import FastAPI, Request, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Histogram,
+    generate_latest,
+    start_http_server,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("notification-service")
 
 DATABASE_PATH = Path(os.getenv("DATABASE_PATH", "/app/data/notification.db"))
 LOGS_FILE = Path(os.getenv("LOGS_FILE", "/app/data/notification_logs.json"))
-RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/")
+RABBITMQ_URL = os.getenv("RABBITMQ_URL")
+if not RABBITMQ_URL:
+    rabbitmq_user = quote(os.getenv("RABBITMQ_USER", "guest"), safe="")
+    rabbitmq_password = quote(os.getenv("RABBITMQ_PASSWORD", "guest"), safe="")
+    rabbitmq_vhost = quote(os.getenv("RABBITMQ_VHOST", "/"), safe="")
+    rabbitmq_host = os.getenv("RABBITMQ_HOST", "rabbitmq")
+    RABBITMQ_URL = (
+        f"amqp://{rabbitmq_user}:{rabbitmq_password}@{rabbitmq_host}:5672/{rabbitmq_vhost}"
+    )
 QUEUE_NAME = "orders"
 SIMULATED_EMAIL_DELAY_SECONDS = 0.1  # 100 ms as required by specification
 
@@ -187,6 +202,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="TicketMEI - Notification Service", lifespan=lifespan)
+PROMETHEUS_METRICS_PORT = os.getenv("PROMETHEUS_METRICS_PORT")
+
+if PROMETHEUS_METRICS_PORT:
+    start_http_server(int(PROMETHEUS_METRICS_PORT))
+
+
+@app.middleware("http")
+async def keep_metrics_on_dedicated_port(request: Request, call_next):
+    if PROMETHEUS_METRICS_PORT and request.url.path == "/metrics":
+        return Response(status_code=404)
+    return await call_next(request)
 
 
 @app.get("/metrics")

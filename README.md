@@ -73,7 +73,8 @@ O **TicketMEI** é uma plataforma distribuída baseada numa arquitetura de micro
 | **cAdvisor** | - | Monitorização de recursos ao nível de contentores Docker (CPU, Memória, Rede). | `gcr.io/cadvisor/cadvisor:v0.47.2` |
 | **k6** | [`k6/`](k6/) | Scripts de testes de carga e validação: `load-test.js` (catálogo), `load-test-phase2.js` (checkout concorrente), `load-test-saga-1000.js` (1000 VUs sobre o Inventory) e `rate-limit-test.js` (teste do HTTP 429). | Imagem oficial `grafana/k6:0.49.0` |
 | **Kubernetes** | [`k8s/`](k8s/) | Manifestos K8s estruturados com Kustomize (Namespace, Deployments, Services, ConfigMaps, PVCs). | Kubernetes v1.28+, Kustomize |
-| **ArgoCD** | [`argocd/`](argocd/) | Orquestrador GitOps que reconcilia automaticamente as alterações na pasta `k8s/` com o cluster local. | ArgoCD Application CRD |
+| **K3s global** | [`k3s/`](k3s/) | Manifestos isolados para `grupo07`, com containers non-root, PVCs NFS, RabbitMQ partilhado e ServiceMonitors. | K3s, NFS CSI, Prometheus Operator |
+| **ArgoCD** | [`argocd/`](argocd/) | Applications GitOps separadas: [`application.yaml`](argocd/application.yaml) aponta para `k8s/`; [`application-k3s.yaml`](argocd/application-k3s.yaml) aponta para `k3s/` no AppProject `grupo07`. | ArgoCD Application CRD |
 
 ---
 
@@ -423,6 +424,23 @@ kubectl delete -k k8s
     kubectl delete -f argocd/application.yaml
     ```
 
+#### Cluster global K3s (grupo07)
+
+O cluster global usa a pasta `k3s/` e uma Application separada. Antes de a sincronizar,
+confirme que o namespace `grupo07`, o AppProject ArgoCD `grupo07`, a StorageClass
+`nfs-csi`, o CRD ServiceMonitor e o Secret `grupo07-user-user-credentials` já existem.
+O RabbitMQ é o serviço partilhado `rabbitmq.rabbitmq-system.svc.cluster.local`;
+nenhuma instância local é criada por estes manifestos.
+
+```powershell
+kubectl apply -f argocd/application-k3s.yaml
+```
+
+Os endpoints das aplicações continuam nas portas HTTP `8000`–`8005`; o Prometheus
+recolhe métricas pela porta dedicada `9100`, autorizada na NetworkPolicy apenas para
+o namespace `monitoring`. A pipeline valida ambas as pastas e atualiza as tags das
+imagens em `k8s/` e `k3s/` após publicar imagens novas.
+
 
 ---
 
@@ -457,13 +475,14 @@ A automação do repositório está configurada em [`.github/workflows/ci-cd.yml
 |   Push / PR para   | ---> |  Job 'validate':   | ---> |  Job 'publish':    | ---> |  ArgoCD Reconcile  |
 |       'main'       |      |  - Sintaxe Python  |      |  - Build Docker    |      |  - Deteta novo SHA |
 |                    |      |  - Docker Compose  |      |  - Push para GHCR  |      |  - Rolling update  |
-|                    |      |  - Kustomize K8s   |      |  - Update tags k8s |      |    no cluster      |
+|                    |      |  - Kustomize K8s   |      |  - Update tags     |      |    no cluster      |
+|                    |      |  - Kustomize K3s   |      |    k8s e k3s       |      |                    |
 +--------------------+      +--------------------+      +--------------------+      +--------------------+
 ```
 
-1. **Validação:** Valida a compilação do código Python, os manifestos de orquestração do Docker Compose e a geração de manifestos do Kubernetes via Kustomize.
+1. **Validação:** Valida a compilação do código Python, os manifestos de orquestração do Docker Compose e a geração de manifestos de `k8s/` e `k3s/` via Kustomize.
 2. **Build e Publicação no GHCR:** Gera imagens de cada microsserviço tagadas com o Git SHA do commit (`ghcr.io/luisgsousaa/ticketmei-*:<SHA>`).
-3. **Atualização Automática dos Manifestos:** Atualiza os ficheiros `k8s/*/deployment.yaml` com a nova imagem e realiza commit/push automático de volta ao repositório para acionar a sincronização pelo ArgoCD.
+3. **Atualização Automática dos Manifestos:** Atualiza as imagens nos manifestos de `k8s/` e `k3s/` e realiza commit/push automático de volta ao repositório para acionar a sincronização pelo ArgoCD.
 
 ---
 

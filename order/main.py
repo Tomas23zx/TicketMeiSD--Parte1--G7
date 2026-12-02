@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 from typing import Optional
+from urllib.parse import quote
 
 import aio_pika
 import httpx
@@ -16,7 +17,14 @@ from aiobreaker.state import CircuitBreakerState
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+    start_http_server,
+)
 from starlette.concurrency import run_in_threadpool
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_random_exponential
 
@@ -24,7 +32,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("order-service")
 
 DATABASE_PATH = Path(os.getenv("DATABASE_PATH", "/app/data/order.db"))
-RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/")
+RABBITMQ_URL = os.getenv("RABBITMQ_URL")
+if not RABBITMQ_URL:
+    rabbitmq_user = quote(os.getenv("RABBITMQ_USER", "guest"), safe="")
+    rabbitmq_password = quote(os.getenv("RABBITMQ_PASSWORD", "guest"), safe="")
+    rabbitmq_vhost = quote(os.getenv("RABBITMQ_VHOST", "/"), safe="")
+    rabbitmq_host = os.getenv("RABBITMQ_HOST", "rabbitmq")
+    RABBITMQ_URL = (
+        f"amqp://{rabbitmq_user}:{rabbitmq_password}@{rabbitmq_host}:5672/{rabbitmq_vhost}"
+    )
 PAYMENT_URL = os.getenv("PAYMENT_URL", "http://payment:8004/payments")
 INVENTORY_URL = os.getenv("INVENTORY_URL", "http://inventory:8005/inventory")
 QUEUE_NAME = "orders"
@@ -285,6 +301,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="TicketMEI - Order Service", lifespan=lifespan)
+PROMETHEUS_METRICS_PORT = os.getenv("PROMETHEUS_METRICS_PORT")
+
+if PROMETHEUS_METRICS_PORT:
+    start_http_server(int(PROMETHEUS_METRICS_PORT))
+
+
+@app.middleware("http")
+async def keep_metrics_on_dedicated_port(request: Request, call_next):
+    if PROMETHEUS_METRICS_PORT and request.url.path == "/metrics":
+        return Response(status_code=404)
+    return await call_next(request)
 
 
 @app.middleware("http")
