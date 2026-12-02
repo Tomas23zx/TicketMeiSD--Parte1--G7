@@ -68,6 +68,7 @@ spec:
           volumeMounts:
             - name: order-data
               mountPath: /app/data
+              subPath: order
           readinessProbe:
             tcpSocket:
               port: http
@@ -86,7 +87,7 @@ spec:
       volumes:
         - name: order-data
           persistentVolumeClaim:
-            claimName: order-data
+            claimName: app-shared-storage
 ---
 apiVersion: v1
 kind: Service

@@ -50,6 +50,7 @@ spec:
           volumeMounts:
             - name: payment-data
               mountPath: /app/data
+              subPath: payment
           readinessProbe:
             tcpSocket:
               port: http
@@ -68,7 +69,7 @@ spec:
       volumes:
         - name: payment-data
           persistentVolumeClaim:
-            claimName: payment-data
+            claimName: app-shared-storage
 ---
 apiVersion: v1
 kind: Service

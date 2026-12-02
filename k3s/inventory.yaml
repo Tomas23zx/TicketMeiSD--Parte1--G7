@@ -52,6 +52,7 @@ spec:
           volumeMounts:
             - name: inventory-data
               mountPath: /app/data
+              subPath: inventory
             - name: events
               mountPath: /app/config/events.json
               subPath: events.json
@@ -74,7 +75,7 @@ spec:
       volumes:
         - name: inventory-data
           persistentVolumeClaim:
-            claimName: inventory-data
+            claimName: app-shared-storage
         - name: events
           configMap:
             name: catalog-events

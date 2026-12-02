@@ -66,6 +66,7 @@ spec:
           volumeMounts:
             - name: notification-data
               mountPath: /app/data
+              subPath: notification
           readinessProbe:
             tcpSocket:
               port: http
@@ -84,7 +85,7 @@ spec:
       volumes:
         - name: notification-data
           persistentVolumeClaim:
-            claimName: notification-data
+            claimName: app-shared-storage
 ---
 apiVersion: v1
 kind: Service
