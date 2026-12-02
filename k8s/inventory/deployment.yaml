@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: inventory
-          image: ghcr.io/luisgsousaa/ticketmei-inventory:36e54d2b4ebac9eadff2d17ee54ef528da28e89a
+          image: ghcr.io/luisgsousaa/ticketmei-inventory:15a689735dadc7dfd949634502d84d1e632fb93c
           imagePullPolicy: Always
           ports:
             - name: http
