@@ -27,6 +27,11 @@ spec:
       containers:
         - name: redis
           image: redis:7-alpine
+          args:
+            - --bind
+            - 0.0.0.0
+            - --port
+            - "6379"
           ports:
             - name: redis
               containerPort: 6379
@@ -67,7 +72,7 @@ spec:
   ports:
     - name: redis
       port: 6379
-      targetPort: redis
+      targetPort: 6379
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -82,9 +87,7 @@ spec:
     - Ingress
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              app: api-gateway
+        - podSelector: {}
       ports:
         - protocol: TCP
           port: 6379
