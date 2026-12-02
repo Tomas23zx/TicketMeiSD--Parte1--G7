@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: catalog
-          image: ghcr.io/luisgsousaa/ticketmei-catalog:15a689735dadc7dfd949634502d84d1e632fb93c
+          image: ghcr.io/luisgsousaa/ticketmei-catalog:6fa2d003a9f5612b361b71b720dbd90a99fe34ed
           imagePullPolicy: Always
           ports:
             - name: http
