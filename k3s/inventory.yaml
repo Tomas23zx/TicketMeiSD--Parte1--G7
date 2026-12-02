@@ -89,6 +89,7 @@ metadata:
   labels:
     app: inventory
 spec:
+  type: ClusterIP
   selector:
     app: inventory
   ports:

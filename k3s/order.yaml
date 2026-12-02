@@ -98,6 +98,7 @@ metadata:
   labels:
     app: order
 spec:
+  type: ClusterIP
   selector:
     app: order
   ports:

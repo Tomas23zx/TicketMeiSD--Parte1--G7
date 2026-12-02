@@ -35,6 +35,8 @@ spec:
             - name: metrics
               containerPort: 9100
           env:
+            - name: TRUST_PROXY_HEADERS
+              value: "true"
             - name: PROMETHEUS_METRICS_PORT
               value: "9100"
             - name: CATALOG_URL
@@ -84,7 +86,7 @@ metadata:
   labels:
     app: api-gateway
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app: api-gateway
   ports:

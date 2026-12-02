@@ -68,6 +68,7 @@ metadata:
   name: redis
   namespace: grupo07
 spec:
+  type: ClusterIP
   selector:
     app: redis
   ports:

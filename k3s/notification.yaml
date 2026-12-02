@@ -96,6 +96,7 @@ metadata:
   labels:
     app: notification
 spec:
+  type: ClusterIP
   selector:
     app: notification
   ports:

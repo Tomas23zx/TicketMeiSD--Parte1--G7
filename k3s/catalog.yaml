@@ -79,6 +79,7 @@ metadata:
   labels:
     app: catalog
 spec:
+  type: ClusterIP
   selector:
     app: catalog
   ports:

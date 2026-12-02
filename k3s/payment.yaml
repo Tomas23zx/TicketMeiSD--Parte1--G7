@@ -80,6 +80,7 @@ metadata:
   labels:
     app: payment
 spec:
+  type: ClusterIP
   selector:
     app: payment
   ports:
