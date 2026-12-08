@@ -33,7 +33,7 @@ spec:
       containers:
         - name: order
           # A tag é atualizada automaticamente pelo pipeline CI/CD (Git SHA).
-          image: ghcr.io/luisgsousaa/ticketmei-order:36e54d2b4ebac9eadff2d17ee54ef528da28e89a
+          image: ghcr.io/luisgsousaa/ticketmei-order:b1157e001ccb0529b9352b696392ec1d3ca74513
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
