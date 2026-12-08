@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: api-gateway
-          image: ghcr.io/luisgsousaa/ticketmei-api-gateway:52c8723ba0dc1289a6a411a23bbe9364054e1806
+          image: ghcr.io/luisgsousaa/ticketmei-api-gateway:d8406ff03e81a831ac5b634683328573603bbaca
           imagePullPolicy: Always
           ports:
             - name: http
