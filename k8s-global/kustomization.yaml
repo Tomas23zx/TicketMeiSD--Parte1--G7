@@ -1,0 +1,35 @@
+# Ponto de entrada do ArgoCD no cluster global (UMa): path k8s-global.
+# O cluster local continua a usar a pasta k8s/.
+# Diferenças em relação a k8s/:
+#  - namespace grupo07 (já existe; não é criado aqui)
+#  - securityContext compatível com PSA "restricted" (non-root, sem privilégios)
+#  - RabbitMQ do cluster (vhost /grupo07, credenciais do Secret pré-criado)
+#  - sem Prometheus / Grafana / RabbitMQ próprios: ServiceMonitors + NetworkPolicies
+#  - Ingress (Traefik) em vez de Service LoadBalancer
+#  - 1 réplica por serviço e limites de recursos reduzidos (quota do namespace)
+#  - armazenamento num PVC nfs-csi (ReadWriteMany)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: grupo07
+
+resources:
+  - storage/pvc.yaml
+  - redis/deployment.yaml
+  - redis/service.yaml
+  - catalog/configmap.yaml
+  - catalog/deployment.yaml
+  - catalog/service.yaml
+  - payment/deployment.yaml
+  - payment/service.yaml
+  - inventory/deployment.yaml
+  - inventory/service.yaml
+  - order/deployment.yaml
+  - order/service.yaml
+  - notification/deployment.yaml
+  - notification/service.yaml
+  - api-gateway/deployment.yaml
+  - api-gateway/service.yaml
+  - ingress.yaml
+  - monitoring/servicemonitors.yaml
+  - monitoring/networkpolicies.yaml

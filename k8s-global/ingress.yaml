@@ -1,0 +1,19 @@
+# Ponto de entrada externo: http://ticketmei-grupo07.10.2.15.161.nip.io
+# (substitui o Service LoadBalancer usado no cluster local).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ticketmei
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: ticketmei-grupo07.10.2.15.161.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8000

@@ -1,0 +1,21 @@
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ticketmei-grupo07
+  namespace: argocd
+spec:
+  project: grupo07
+  source:
+    repoURL: https://github.com/Tomas23zx/TicketMeiSD--Parte1--G7.git
+    targetRevision: main
+    path: k8s-global
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: grupo07
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

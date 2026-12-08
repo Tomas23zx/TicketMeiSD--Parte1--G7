@@ -1,0 +1,109 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: api-gateway-monitor
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: api-gateway
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: catalog-monitor
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: catalog
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: order-monitor
+  labels:
+    # Tem de coincidir com o serviceMonitorSelector do Prometheus Operator do cluster
+    # (release do Helm "kube-prometheus-stack", como no repositório de referência a funcionar).
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: order
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: notification-monitor
+  labels:
+    # Tem de coincidir com o serviceMonitorSelector do Prometheus Operator do cluster
+    # (release do Helm "kube-prometheus-stack", como no repositório de referência a funcionar).
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: notification
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: payment-monitor
+  labels:
+    # Tem de coincidir com o serviceMonitorSelector do Prometheus Operator do cluster
+    # (release do Helm "kube-prometheus-stack", como no repositório de referência a funcionar).
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: payment
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inventory-monitor
+  labels:
+    # Tem de coincidir com o serviceMonitorSelector do Prometheus Operator do cluster
+    # (release do Helm "kube-prometheus-stack", como no repositório de referência a funcionar).
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: inventory
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # 15s em vez dos 60s do template: os dashboards usam rate(...[1m]),
+      # que precisa de pelo menos 2 amostras dentro da janela.
+      interval: 15s

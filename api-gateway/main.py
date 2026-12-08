@@ -63,7 +63,13 @@ async def rate_limit_requests(request: Request, call_next):
     if request.url.path == "/metrics":
         return await call_next(request)
 
-    client_host = request.client.host if request.client else "unknown"
+    # No cluster global o tráfego chega através do Ingress (Traefik): o IP real do
+    # cliente vem no cabeçalho X-Forwarded-For e não em request.client.host.
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        client_host = forwarded_for.split(",")[0].strip()
+    else:
+        client_host = request.client.host if request.client else "unknown"
 
     # Aplica limite dedicado para POST /orders (ou /order) conforme RNF3 (ex.: 5 req/s)
     path = request.url.path.rstrip("/")

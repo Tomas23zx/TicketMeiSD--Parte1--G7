@@ -47,8 +47,10 @@ jobs:
             payment/main.py \
             inventory/main.py
 
-      - name: Validate Kubernetes manifests
-        run: kubectl kustomize k8s > /dev/null
+      - name: Validate Kubernetes manifests (local and global clusters)
+        run: |
+          kubectl kustomize k8s > /dev/null
+          kubectl kustomize k8s-global > /dev/null
 
       - name: Validate Docker Compose config
         run: docker compose config --quiet
@@ -156,32 +158,32 @@ jobs:
           has_updates=false
 
           if [ "${{ steps.filter.outputs.api-gateway }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-api-gateway:).*#\1${GITHUB_SHA}#" "k8s/api-gateway/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-api-gateway:).*#\1${GITHUB_SHA}#" "k8s/api-gateway/deployment.yaml" "k8s-global/api-gateway/deployment.yaml"
             has_updates=true
           fi
 
           if [ "${{ steps.filter.outputs.catalog }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-catalog:).*#\1${GITHUB_SHA}#" "k8s/catalog/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-catalog:).*#\1${GITHUB_SHA}#" "k8s/catalog/deployment.yaml" "k8s-global/catalog/deployment.yaml"
             has_updates=true
           fi
 
           if [ "${{ steps.filter.outputs.order }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-order:).*#\1${GITHUB_SHA}#" "k8s/order/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-order:).*#\1${GITHUB_SHA}#" "k8s/order/deployment.yaml" "k8s-global/order/deployment.yaml"
             has_updates=true
           fi
 
           if [ "${{ steps.filter.outputs.notification }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-notification:).*#\1${GITHUB_SHA}#" "k8s/notification/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-notification:).*#\1${GITHUB_SHA}#" "k8s/notification/deployment.yaml" "k8s-global/notification/deployment.yaml"
             has_updates=true
           fi
 
           if [ "${{ steps.filter.outputs.payment }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-payment:).*#\1${GITHUB_SHA}#" "k8s/payment/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-payment:).*#\1${GITHUB_SHA}#" "k8s/payment/deployment.yaml" "k8s-global/payment/deployment.yaml"
             has_updates=true
           fi
 
           if [ "${{ steps.filter.outputs.inventory }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-inventory:).*#\1${GITHUB_SHA}#" "k8s/inventory/deployment.yaml"
+            sed -i -E "s#(image: ghcr.io/${IMAGE_OWNER}/ticketmei-inventory:).*#\1${GITHUB_SHA}#" "k8s/inventory/deployment.yaml" "k8s-global/inventory/deployment.yaml"
             has_updates=true
           fi
 
@@ -193,7 +195,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add k8s
+          git add k8s k8s-global
           if git diff --cached --quiet; then
             echo "No Kubernetes manifest changes to commit."
             exit 0

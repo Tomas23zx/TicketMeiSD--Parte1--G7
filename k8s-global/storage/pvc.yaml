@@ -1,0 +1,17 @@
+# Volume partilhado (NFS, ReadWriteMany) baseado no exemplo da docente.
+# Cada serviço escreve na sua própria subpasta (/app/data/<serviço>/...), criada pela
+# aplicação no arranque, pelo que cada serviço continua a ter acesso exclusivo aos seus dados.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: app-shared-storage
+  annotations:
+    # Impede o ArgoCD de apagar o PVC (e os dados) se este ficheiro for removido do Git.
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  storageClassName: nfs-csi
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
