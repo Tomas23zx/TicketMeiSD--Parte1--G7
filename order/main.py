@@ -182,18 +182,54 @@ def update_order_status(order_id: int, order_status: str) -> None:
         conn.commit()
 
 
-async def get_rabbitmq_connection(retries: int = 10, delay: float = 3.0):
-    for attempt in range(1, retries + 1):
+def describe_amqp_error(exc: Exception) -> str:
+    # Quando o broker fecha a ligação, o motivo (ex.: "NOT_ALLOWED - vhost ... not found")
+    # vem no frame Connection.Close dentro dos args da exceção.
+    for arg in getattr(exc, "args", ()):
+        reply_text = getattr(arg, "reply_text", None)
+        if reply_text:
+            return f"{getattr(arg, 'reply_code', '')} {reply_text}".strip()
+    return str(exc)
+
+
+async def connect_rabbitmq_in_background(app: FastAPI, max_delay: float = 30.0) -> None:
+    # A ligação ao RabbitMQ não bloqueia o arranque: o serviço fica disponível
+    # (GET /orders, /metrics, probes) e tenta ligar-se até conseguir.
+    # Enquanto não houver ligação, POST /orders compensa a Saga e devolve 503.
+    delay = 3.0
+    attempt = 0
+    while True:
+        attempt += 1
+        connection = None
         try:
-            logger.info("Connecting to RabbitMQ (attempt %d/%d)...", attempt, retries)
+            logger.info("Connecting to RabbitMQ (attempt %d)...", attempt)
             connection = await aio_pika.connect_robust(RABBITMQ_URL)
-            logger.info("Connected to RabbitMQ successfully.")
-            return connection
+            channel = await connection.channel()
+            exchange = await channel.declare_exchange(
+                ORDERS_EXCHANGE,
+                aio_pika.ExchangeType.DIRECT,
+                durable=True,
+            )
+            queue = await channel.declare_queue(QUEUE_NAME, durable=True)
+            await queue.bind(exchange, routing_key=QUEUE_NAME)
+            app.state.rabbit_connection = connection
+            app.state.rabbit_channel = channel
+            app.state.orders_exchange = exchange
+            logger.info("Connected to RabbitMQ; queue '%s' declared.", queue.name)
+            return
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            logger.warning("RabbitMQ connection failed: %s. Retrying in %.1fs...", exc, delay)
-            if attempt == retries:
-                raise
+            if connection is not None:
+                try:
+                    await connection.close()
+                except Exception:
+                    pass
+            logger.warning(
+                "RabbitMQ unavailable: %s. Retrying in %.0fs...", describe_amqp_error(exc), delay
+            )
             await asyncio.sleep(delay)
+            delay = min(delay * 2, max_delay)
 
 
 async def _send_payment(order_id: int, amount: float) -> None:
@@ -262,26 +298,21 @@ async def release_inventory(event_id: str, quantity: int) -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    connection = await get_rabbitmq_connection()
-    channel = await connection.channel()
-    exchange = await channel.declare_exchange(
-        ORDERS_EXCHANGE,
-        aio_pika.ExchangeType.DIRECT,
-        durable=True,
-    )
-    queue = await channel.declare_queue(QUEUE_NAME, durable=True)
-    await queue.bind(exchange, routing_key=QUEUE_NAME)
-    logger.info("RabbitMQ queue '%s' declared.", queue.name)
-
-    app.state.rabbit_connection = connection
-    app.state.rabbit_channel = channel
-    app.state.orders_exchange = exchange
+    app.state.rabbit_connection = None
+    app.state.rabbit_channel = None
+    app.state.orders_exchange = None
+    rabbit_task = asyncio.create_task(connect_rabbitmq_in_background(app))
 
     yield
 
-    logger.info("Closing RabbitMQ connection...")
-    await channel.close()
-    await connection.close()
+    rabbit_task.cancel()
+    try:
+        await rabbit_task
+    except asyncio.CancelledError:
+        pass
+    if app.state.rabbit_connection is not None:
+        logger.info("Closing RabbitMQ connection...")
+        await app.state.rabbit_connection.close()
 
 
 app = FastAPI(title="TicketMEI - Order Service", lifespan=lifespan)
@@ -416,7 +447,9 @@ async def create_order(order_req: CreateOrderRequest, request: Request):
     }
 
     try:
-        exchange: aio_pika.Exchange = request.app.state.orders_exchange
+        exchange: Optional[aio_pika.Exchange] = request.app.state.orders_exchange
+        if exchange is None:
+            raise RuntimeError("not connected to RabbitMQ")
         message = aio_pika.Message(
             body=json.dumps(message_payload).encode("utf-8"),
             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
