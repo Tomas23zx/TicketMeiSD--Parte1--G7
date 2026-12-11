@@ -28,7 +28,7 @@ spec:
       containers:
         - name: inventory
           # A tag é atualizada automaticamente pelo pipeline CI/CD (Git SHA).
-          image: ghcr.io/luisgsousaa/ticketmei-inventory:36e54d2b4ebac9eadff2d17ee54ef528da28e89a
+          image: ghcr.io/luisgsousaa/ticketmei-inventory:14497c78ba0e083db7dbc64053c9a718f385399c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
