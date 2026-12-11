@@ -10,3 +10,18 @@ spec:
     - name: http
       port: 8005
       targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-headless
+  namespace: ticketmei
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: inventory
+  ports:
+    - name: http
+      port: 8005
+      targetPort: http

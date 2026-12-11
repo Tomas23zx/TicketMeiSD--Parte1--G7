@@ -28,7 +28,7 @@ scrape_configs:
 
   - job_name: 'inventory'
     static_configs:
-      - targets: ['inventory:8005']
+      - targets: ['inventory-0:8005', 'inventory-1:8005', 'inventory-2:8005']
 
   - job_name: 'rabbitmq'
     static_configs:

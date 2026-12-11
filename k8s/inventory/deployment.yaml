@@ -1,10 +1,12 @@
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: inventory
   namespace: ticketmei
 spec:
-  replicas: 1
+  serviceName: inventory-headless
+  podManagementPolicy: Parallel
+  replicas: 3
   selector:
     matchLabels:
       app: inventory
@@ -21,13 +23,17 @@ spec:
             - name: http
               containerPort: 8005
           env:
-            - name: DATABASE_PATH
-              value: /app/data/inventory.db
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: RAFT_HEADLESS_SERVICE
+              value: inventory-headless.ticketmei.svc.cluster.local
+            - name: RAFT_REPLICAS
+              value: "3"
             - name: EVENTS_FILE
               value: /app/config/events.json
           volumeMounts:
-            - name: inventory-data
-              mountPath: /app/data
             - name: events
               mountPath: /app/config/events.json
               subPath: events.json
@@ -37,11 +43,13 @@ spec:
               path: /metrics
               port: http
             initialDelaySeconds: 5
+            periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /metrics
               port: http
             initialDelaySeconds: 15
+            periodSeconds: 10
           resources:
             requests:
               cpu: 50m
@@ -50,9 +58,6 @@ spec:
               cpu: 500m
               memory: 512Mi
       volumes:
-        - name: inventory-data
-          persistentVolumeClaim:
-            claimName: inventory-data
         - name: events
           configMap:
             name: catalog-events

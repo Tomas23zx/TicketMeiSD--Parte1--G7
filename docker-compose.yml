@@ -91,18 +91,56 @@ services:
     networks:
       - ticketmei-net
 
-  inventory:
+  inventory-0:
     build: ./inventory
-    container_name: inventory
+    container_name: inventory-0
     ports:
       - "8005:8005"
     environment:
-      DATABASE_PATH: /app/data/inventory.db
       EVENTS_FILE: /app/data/events.json
+      RAFT_NODE_ID: inventory-0
+      RAFT_SELF_URL: http://inventory-0:8005
+      RAFT_PEERS: inventory-0=http://inventory-0:8005,inventory-1=http://inventory-1:8005,inventory-2=http://inventory-2:8005
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data:ro
     networks:
-      - ticketmei-net
+      ticketmei-net:
+        aliases:
+          - inventory
+
+  inventory-1:
+    build: ./inventory
+    container_name: inventory-1
+    ports:
+      - "8015:8005"
+    environment:
+      EVENTS_FILE: /app/data/events.json
+      RAFT_NODE_ID: inventory-1
+      RAFT_SELF_URL: http://inventory-1:8005
+      RAFT_PEERS: inventory-0=http://inventory-0:8005,inventory-1=http://inventory-1:8005,inventory-2=http://inventory-2:8005
+    volumes:
+      - ./data:/app/data:ro
+    networks:
+      ticketmei-net:
+        aliases:
+          - inventory
+
+  inventory-2:
+    build: ./inventory
+    container_name: inventory-2
+    ports:
+      - "8025:8005"
+    environment:
+      EVENTS_FILE: /app/data/events.json
+      RAFT_NODE_ID: inventory-2
+      RAFT_SELF_URL: http://inventory-2:8005
+      RAFT_PEERS: inventory-0=http://inventory-0:8005,inventory-1=http://inventory-1:8005,inventory-2=http://inventory-2:8005
+    volumes:
+      - ./data:/app/data:ro
+    networks:
+      ticketmei-net:
+        aliases:
+          - inventory
 
   api-gateway:
     build: ./api-gateway

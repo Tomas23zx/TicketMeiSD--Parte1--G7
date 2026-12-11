@@ -6,13 +6,14 @@ Projeto desenvolvido no âmbito da unidade curricular de **Sistemas Distribuído
 
 ---
 
-## 📖 1. Visão Geral e Arquitetura
+## 1. Visão Geral e Arquitetura
 
 O **TicketMEI** é uma plataforma distribuída baseada numa arquitetura de microsserviços concebida para suportar fluxos de consulta e compra de bilhetes para eventos com resiliência, observabilidade e automação GitOps:
 
 - **Fase 1**: Exposição e consulta síncrona do catálogo de eventos através de um **API Gateway**, com monitorização completa em tempo real (**Prometheus**, **Grafana**, **cAdvisor**) e testes de desempenho (**k6**).
-- **Fase 2**: Integração dos serviços de compras (**Order**, com registo em estado `PENDING` e limite de 4 bilhetes) e notificações assíncronas (**Notification**, simulando envio de email em 100ms), interligados via **RabbitMQ**.
-- **Fase 3**: Resiliência com **Rate Limiting baseado em Redis** no API Gateway, migração completa da infraestrutura para **Kubernetes** (`k8s/`), esteira de **CI/CD com GitHub Actions** (build e publicação de imagens no GitHub Container Registry - GHCR) e reconciliação contínua via **ArgoCD (GitOps)**.
+- **Fase 2**: Integração dos serviços de compras (**Order**, com limite de 4 bilhetes) e notificações assíncronas (**Notification**, simulando envio de email em 100ms), interligados via **RabbitMQ**.
+- **Fase 3**: Resiliência com **Rate Limiting baseado em Redis** no API Gateway, migração completa da infraestrutura para **Kubernetes** (`k8s/` e `k8s-global/`), esteira de **CI/CD com GitHub Actions** (build e publicação de imagens no GitHub Container Registry - GHCR) e reconciliação contínua via **ArgoCD (GitOps)**.
+- **Parte II (Pagamentos, Sagas e Raft)**: Serviço **Payment** com injeção de falhas e proteção por **Circuit Breaker + Retry com jitter** no Order; padrão **Saga Orquestrada** com reservas e compensações no serviço **Inventory**; e consenso **Raft** em cluster de 3 réplicas (`inventory-0`, `inventory-1`, `inventory-2`) com estado replicado em memória.
 
 ### Diagrama de Arquitetura do Sistema
 
@@ -33,21 +34,23 @@ O **TicketMEI** é uma plataforma distribuída baseada numa arquitetura de micro
                                   v         v
             +-------------------+             +-------------------+
             |      Catalog      | :8001       |       Order       | :8002
-            +---------+---------+             +---------+---------+
-                      |                                 |  (AMQP)
-                      v                                 v
-             [ data/events.json ]             +-------------------+
-                                              |     RabbitMQ      | :5672 / :15672
-                                              +---------+---------+
-                                                        |  (AMQP)
-                                                        v
-                                              +-------------------+
-                                              |   Notification    | :8003
-                                              +---------+---------+
-                                                        |
-                                                        v
-                                            [ notification_logs.json ]
-                                            [   notification.db      ]
+            +---------+---------+             +--+------+------+--+
+                      |                          |      |      |
+                      v       (HTTP Saga)        |      |      | (AMQP)
+             [ data/events.json ]     +----------+      |      +--------------------+
+                                      v                 v                           v
+                         +-------------------------+  +-------------------+  +-------------------+
+                         | Inventory (Raft 3 nós)  |  |      Payment      |  |     RabbitMQ      | :5672 / :15672
+                         | inventory-0 / 1 / 2     |  | (Circuit Breaker) |  +---------+---------+
+                         |        (:8005)          |  +---------+---------+            | (AMQP)
+                         +-------------------------+            v                      v
+                                                         [ payment.db ]      +-------------------+
+                                                                             |   Notification    | :8003
+                                                                             +---------+---------+
+                                                                                       |
+                                                                                       v
+                                                                           [ notification_logs.json ]
+                                                                           [   notification.db      ]
 
 ----------------------------------------------------------------------------------
                  Métricas (/metrics) recolhidas por Prometheus (:9090)
@@ -56,28 +59,28 @@ O **TicketMEI** é uma plataforma distribuída baseada numa arquitetura de micro
 
 ---
 
-## 🧩 2. Componentes e Tecnologias
+## 2. Componentes e Tecnologias
 
 | Componente | Diretório | Descrição | Tecnologias |
 | :--- | :--- | :--- | :--- |
 | **API Gateway** | [`api-gateway/`](api-gateway/) | Ponto de entrada do sistema. Encaminha pedidos para Catalog e Order. Implementa **Rate Limiting com Redis** (HTTP 429) e instrumentação Prometheus. | FastAPI, Python 3.12, Redis, HTTPX |
 | **Catalog** | [`catalog/`](catalog/) | Serviço de catálogo de eventos. Serve os dados estáticos de `events.json` via endpoints síncronos e expõe métricas de latência e pedidos. | FastAPI, Python 3.12 |
-| **Order** | [`order/`](order/) | Gere o fluxo provisório de checkout. Valida limite de bilhetes (máx 4), regista no SQLite (`order.db`) com estado `PENDING` e publica mensagem `OrderCreated` no RabbitMQ. | FastAPI, SQLite, aio-pika |
+| **Order** | [`order/`](order/) | Orquestra o fluxo de checkout (Saga). Valida limite de bilhetes (máx 4), regista no SQLite (`order.db`), reserva stock no Inventory, processa pagamento com **Circuit Breaker + Retry**, liberta stock em caso de falha e publica `OrderCreated` no RabbitMQ (`HTTP 201`). | FastAPI, SQLite, aio-pika, aiobreaker, tenacity |
 | **Notification** | [`notification/`](notification/) | Consome mensagens do RabbitMQ de forma assíncrona, simula envio de email (100 ms) e regista auditoria no SQLite (`notification.db`) e ficheiro `notification_logs.json`. | FastAPI, aio-pika, SQLite |
 | **Payment** | [`payment/`](payment/) | Processa pagamentos de forma isolada, com injeção configurável de falhas/latência, persistência SQLite (`payment.db`) e métricas Prometheus. | FastAPI, SQLite |
-| **Inventory** | [`inventory/`](inventory/) | Gere o stock por evento com reservas e libertações atómicas, persistência SQLite (`inventory.db`) e métricas Prometheus. | FastAPI, SQLite |
+| **Inventory** | [`inventory/`](inventory/) | Gere o stock por evento em memória com **consenso Raft (3 réplicas)**, replicação de log, proxy de escrita em followers e reservas/libertações atómicas para a Saga. | FastAPI, Raft (asyncio/HTTPX) |
 | **RabbitMQ** | - | Message Broker AMQP para comunicação desacoplada e assíncrona entre Order e Notification. Disponibiliza porta AMQP (5672), UI de gestão (15672) e métricas (15692). | Imagem oficial `rabbitmq:3.13-management` |
 | **Redis** | - | Armazenamento chave-valor em memória utilizado pelo Rate Limiter do API Gateway com script Lua atómico para contagem e expiração por IP. | Imagem oficial `redis:7-alpine` |
 | **Prometheus** | [`prometheus/`](prometheus/) | Motor de métricas time-series. Faz scraping contínuo (intervalo de 5s) dos microsserviços, RabbitMQ e cAdvisor. | Imagem oficial `prom/prometheus:v2.50.0` |
 | **Grafana** | [`grafana/`](grafana/) | Dashboards provisionados automaticamente: Gateway, Orders/Notifications, rate limiting, resiliência Payment e **Inventory & Sagas** (stock, reservas, compensações e latência por resultado). | Imagem oficial `grafana/grafana:10.3.1` |
 | **cAdvisor** | - | Monitorização de recursos ao nível de contentores Docker (CPU, Memória, Rede). | `gcr.io/cadvisor/cadvisor:v0.47.2` |
-| **k6** | [`k6/`](k6/) | Scripts de testes de carga e validação: `load-test.js` (catálogo), `load-test-phase2.js` (checkout concorrente), `load-test-saga-1000.js` (1000 VUs sobre o Inventory) e `rate-limit-test.js` (teste do HTTP 429). | Imagem oficial `grafana/k6:0.49.0` |
-| **Kubernetes** | [`k8s/`](k8s/) | Manifestos K8s estruturados com Kustomize (Namespace, Deployments, Services, ConfigMaps, PVCs). | Kubernetes v1.28+, Kustomize |
-| **ArgoCD** | [`argocd/`](argocd/) | Orquestrador GitOps que reconcilia automaticamente as alterações na pasta `k8s/` com o cluster local. | ArgoCD Application CRD |
+| **k6** | [`k6/`](k6/) | Scripts de testes de carga e validação: `load-test.js` (catálogo), `load-test-phase2.js` (checkout concorrente), `load_test_payment_resilience.js` (Circuit Breaker), `load-test-saga-1000.js` (1000 VUs sobre o Inventory), `load-test-raft.js` (100 VUs para failover Raft) e `rate-limit-test.js` (teste do HTTP 429). | Imagem oficial `grafana/k6:0.49.0` |
+| **Kubernetes** | [`k8s/`](k8s/), [`k8s-global/`](k8s-global/) | Manifestos K8s estruturados com Kustomize para cluster local (`k8s/`) e cluster global UMa (`k8s-global/`), incluindo `StatefulSet` de 3 réplicas para o Inventory (Raft). | Kubernetes v1.28+, Kustomize |
+| **ArgoCD** | [`argocd/`](argocd/) | Orquestrador GitOps que reconcilia automaticamente as pastas `k8s/` e `k8s-global/` com os respetivos clusters. | ArgoCD Application CRD |
 
 ---
 
-## 🚀 3. Como Executar o Projeto
+## 3. Como Executar o Projeto
 
 ### Opção A: Execução com Docker Compose (Fases 1 e 2)
 
@@ -93,7 +96,7 @@ docker compose up -d --build
 ```powershell
 docker compose ps
 ```
-Todos os contentores (`api-gateway`, `catalog`, `order`, `notification`, `rabbitmq`, `redis`, `prometheus`, `grafana`, `cadvisor`) devem apresentar estado `healthy` ou `running`.
+Todos os contentores (`api-gateway`, `catalog`, `order`, `notification`, `payment`, `inventory-0`, `inventory-1`, `inventory-2`, `rabbitmq`, `redis`, `prometheus`, `grafana`, `cadvisor`) devem apresentar estado `healthy` ou `running`.
 
 #### 3. Executar Testes de Desempenho e Carga (k6)
 - **Teste de Carga do Catálogo (Fase 1):**
@@ -115,11 +118,14 @@ Todos os contentores (`api-gateway`, `catalog`, `order`, `notification`, `rabbit
   ```powershell
   Invoke-RestMethod -Uri "http://localhost:8005/inventory/$env:EVENT_ID"
   ```
-  Resultado esperado: `total_tickets = 20` e `available_tickets = 0`. Para validar as três bases de dados depois do teste:
+  Resultado esperado: `total_tickets = 20` e `available_tickets = 0`. Para validar as bases de dados e o estado replicado no Inventory depois do teste:
   ```powershell
-  docker compose exec -T order python -c "import sqlite3; e='$env:EVENT_ID'; db=sqlite3.connect('/app/data/order.db'); db.execute('ATTACH DATABASE ? AS payment', ('/app/data/payment.db',)); db.execute('ATTACH DATABASE ? AS inventory', ('/app/data/inventory.db',)); print('Orders:', db.execute('SELECT status, COUNT(*) FROM orders WHERE event_id=? GROUP BY status', (e,)).fetchall()); print('Payments:', db.execute('SELECT p.status, COUNT(*) FROM payment.Payment p JOIN orders o ON o.id=p.order_id WHERE o.event_id=? GROUP BY p.status', (e,)).fetchall()); print('Inventory:', db.execute('SELECT total_tickets, available_tickets FROM inventory.inventory WHERE event_id=?', (e,)).fetchone())"
+  docker compose exec -T order python -c "import sqlite3; e='$env:EVENT_ID'; db=sqlite3.connect('/app/data/order.db'); db.execute('ATTACH DATABASE ? AS payment', ('/app/data/payment.db',)); print('Orders:', db.execute('SELECT status, COUNT(*) FROM orders WHERE event_id=? GROUP BY status', (e,)).fetchall()); print('Payments:', db.execute('SELECT p.status, COUNT(*) FROM payment.Payment p JOIN orders o ON o.id=p.order_id WHERE o.event_id=? GROUP BY p.status', (e,)).fetchall())"
+  Invoke-RestMethod -Uri "http://localhost:8005/inventory/$env:EVENT_ID"
+  Invoke-RestMethod -Uri "http://localhost:8015/inventory/$env:EVENT_ID"
+  Invoke-RestMethod -Uri "http://localhost:8025/inventory/$env:EVENT_ID"
   ```
-  Esperado: 20 orders `CONFIRMED`, 980 `FAILED`, 20 pagamentos `SUCCESS` e stock `(20, 0)`.
+  Esperado: 20 orders `CONFIRMED`, 980 `FAILED`, 20 pagamentos `SUCCESS` e stock `(20, 0)` consistente nos 3 nós Raft (`8005`, `8015`, `8025`).
 
   **Importante:** os 980 pedidos sem bilhetes são abortados antes do pagamento; não executam compensação. Executa primeiro o teste de carga bem-sucedido e depois o cenário seguinte para recolher amostras de compensação:
   ```powershell
@@ -157,9 +163,10 @@ Todos os contentores (`api-gateway`, `catalog`, `order`, `notification`, `rabbit
   ```
   Cada checkout deve responder HTTP 503 e libertar o bilhete. No fim, o resultado esperado é `available_tickets = 1`; o dashboard deve registar 20 compensações com outcome `success`.
 
-  Valide também a consistência nas bases de dados:
+  Valide também a consistência nas bases de dados e nos nós Raft:
   ```powershell
-  docker compose exec -T order python -c "import sqlite3; e='$env:COMP_EVENT_ID'; db=sqlite3.connect('/app/data/order.db'); db.execute('ATTACH DATABASE ? AS payment', ('/app/data/payment.db',)); db.execute('ATTACH DATABASE ? AS inventory', ('/app/data/inventory.db',)); print('Orders:', db.execute('SELECT status, COUNT(*) FROM orders WHERE event_id=? GROUP BY status', (e,)).fetchall()); print('Payments:', db.execute('SELECT p.status, COUNT(*) FROM payment.Payment p JOIN orders o ON o.id=p.order_id WHERE o.event_id=? GROUP BY p.status', (e,)).fetchall()); print('Inventory:', db.execute('SELECT total_tickets, available_tickets FROM inventory.inventory WHERE event_id=?', (e,)).fetchone())"
+  docker compose exec -T order python -c "import sqlite3; e='$env:COMP_EVENT_ID'; db=sqlite3.connect('/app/data/order.db'); db.execute('ATTACH DATABASE ? AS payment', ('/app/data/payment.db',)); print('Orders:', db.execute('SELECT status, COUNT(*) FROM orders WHERE event_id=? GROUP BY status', (e,)).fetchall()); print('Payments:', db.execute('SELECT p.status, COUNT(*) FROM payment.Payment p JOIN orders o ON o.id=p.order_id WHERE o.event_id=? GROUP BY p.status', (e,)).fetchall())"
+  Invoke-RestMethod -Uri "http://localhost:8005/inventory/$env:COMP_EVENT_ID"
   ```
   Esperado: 20 orders `FAILED`, nenhum pagamento bem-sucedido e stock `(1, 1)`.
 
@@ -204,6 +211,18 @@ Todos os contentores (`api-gateway`, `catalog`, `order`, `notification`, `rabbit
   docker compose up -d --force-recreate api-gateway
   ```
 
+- **Teste de Consenso Raft e Failover do Líder (100 VUs):**
+  ```powershell
+  # Verificar qual dos nós é o líder atual
+  Invoke-RestMethod -Uri http://localhost:8005/raft/status
+  Invoke-RestMethod -Uri http://localhost:8015/raft/status
+  Invoke-RestMethod -Uri http://localhost:8025/raft/status
+
+  # Executar carga contínua de 100 VUs sobre POST /inventory/reserve
+  docker compose run --rm k6 run /ci-scripts/load-test-raft.js
+  ```
+  Durante a execução, pode simular a falha do líder parando o respetivo contentor (ex.: `docker compose stop inventory-0`) e verificar a reeleição nos restantes nós e a reposição do nó após `docker compose start inventory-0`.
+
 #### 4. Parar os serviços
 ```powershell
 docker compose down
@@ -222,9 +241,9 @@ docker compose down
 kubectl apply -k k8s
 ```
 O ConfigMap `catalog-events` fornece `events.json` ao Catalog e ao Inventory.
-No arranque, o Inventory usa esse ficheiro para inicializar o stock dos eventos
-na base de dados SQLite; sem esse ficheiro, as encomendas não chegam a publicar
-mensagens no RabbitMQ.
+No arranque, cada réplica do Inventory (`StatefulSet` com 3 nós Raft) inicializa o
+stock base dos eventos em memória a partir desse ficheiro; sem esse ficheiro, as
+encomendas não chegam a publicar mensagens no RabbitMQ.
 O Prometheus recolhe métricas de CPU e memória dos contentores através do
 endpoint cAdvisor do Kubelet, com permissões de leitura dos nós.
 Depois de atualizar uma instalação existente, reinicie Prometheus e Grafana
@@ -356,6 +375,15 @@ kubectl apply -f k8s/load-testing/job-rate-limit.yaml
 kubectl logs -n ticketmei -f job/ticketmei-rate-limit-test
 ```
 
+**Teste de Raft e Failover do Líder (100 VUs):**
+```powershell
+kubectl create configmap ticketmei-k6-raft --from-file=load-test-raft.js=k6/load-test-raft.js -n ticketmei --dry-run=client -o yaml | kubectl apply -f -
+kubectl delete job ticketmei-load-test-raft -n ticketmei --ignore-not-found
+kubectl apply -f k8s/load-testing/job-raft.yaml
+kubectl logs -n ticketmei -f job/ticketmei-load-test-raft
+```
+A meio do teste, identifique o pod líder (`kubectl exec -n ticketmei inventory-0 -- ...` ou via port-forward `/raft/status`) e elimine-o com `kubectl delete pod inventory-X -n ticketmei` para observar a janela eleitoral, a reeleição de um novo líder e a consistência do log nos nós sobreviventes.
+
 O ficheiro `k6/load_test.js` é um alias do teste do catálogo (`k6/load-test.js`), não um teste separado. Para ver o estado dos Jobs e pods:
 ```powershell
 kubectl get jobs,pods -n ticketmei
@@ -426,7 +454,7 @@ kubectl delete -k k8s
 
 ---
 
-## 🛡️ 4. Mecanismo de Resiliência: Rate Limiting com Redis
+## 4. Mecanismo de Resiliência: Rate Limiting com Redis
 
 O **API Gateway** inclui um middleware assíncrono de proteção contra sobrecarga baseado em Redis.
 
@@ -448,7 +476,7 @@ O **API Gateway** inclui um middleware assíncrono de proteção contra sobrecar
 
 ---
 
-## 🔄 5. Pipeline de CI/CD (GitHub Actions)
+## 5. Pipeline de CI/CD (GitHub Actions)
 
 A automação do repositório está configurada em [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml):
 
@@ -463,11 +491,11 @@ A automação do repositório está configurada em [`.github/workflows/ci-cd.yml
 
 1. **Validação:** Valida a compilação do código Python, os manifestos de orquestração do Docker Compose e a geração de manifestos do Kubernetes via Kustomize.
 2. **Build e Publicação no GHCR:** Gera imagens de cada microsserviço tagadas com o Git SHA do commit (`ghcr.io/luisgsousaa/ticketmei-*:<SHA>`).
-3. **Atualização Automática dos Manifestos:** Atualiza os ficheiros `k8s/*/deployment.yaml` com a nova imagem e realiza commit/push automático de volta ao repositório para acionar a sincronização pelo ArgoCD.
+3. **Atualização Automática dos Manifestos:** Atualiza os ficheiros `k8s/*/deployment.yaml` e `k8s-global/*/deployment.yaml` com a nova imagem e realiza commit/push automático de volta ao repositório para acionar a sincronização pelo ArgoCD.
 
 ---
 
-## 🌐 6. Tabela de Endpoints e Acessos Rápidos
+## 6. Tabela de Endpoints e Acessos Rápidos
 
 Com os serviços em execução, aceda aos seguintes URLs:
 
@@ -475,7 +503,7 @@ Com os serviços em execução, aceda aos seguintes URLs:
 | :--- | :--- | :--- | :--- |
 | **API Gateway - Eventos** | [http://localhost:8000/events](http://localhost:8000/events) | [http://localhost:8000/events](http://localhost:8000/events) | Consulta de catálogo via gateway |
 | **API Gateway - Evento Individual** | [http://localhost:8000/events/evt-101](http://localhost:8000/events/evt-101) | [http://localhost:8000/events/evt-101](http://localhost:8000/events/evt-101) | Detalhes do evento `evt-101` |
-| **API Gateway - Criar Encomenda** | `POST http://localhost:8000/orders` | `POST http://localhost:8000/orders` | Inicia checkout provisório (`HTTP 202`) |
+| **API Gateway - Criar Encomenda** | `POST http://localhost:8000/orders` | `POST http://localhost:8000/orders` | Executa checkout completo via Saga (`HTTP 201 Created`) |
 | **API Gateway - Ver Encomenda** | [http://localhost:8000/orders/1](http://localhost:8000/orders/1) | [http://localhost:8000/orders/1](http://localhost:8000/orders/1) | Consulta detalhes da encomenda `#1` |
 | **API Gateway - OpenAPI / Swagger** | [http://localhost:8000/docs](http://localhost:8000/docs) | [http://localhost:8000/docs](http://localhost:8000/docs) | Documentação interativa da API |
 | **API Gateway - Métricas** | [http://localhost:8000/metrics](http://localhost:8000/metrics) | [http://localhost:8000/metrics](http://localhost:8000/metrics) | Métricas Prometheus do Gateway |
@@ -486,6 +514,8 @@ Com os serviços em execução, aceda aos seguintes URLs:
 | **Payment - Configurar Falhas** | `POST http://localhost:8004/payments/configure-faults` | `POST http://payment:8004/payments/configure-faults` | Configura taxa de erro e latência artificial |
 | **Payment - Processar Pagamento** | `POST http://localhost:8004/payments` | `POST http://payment:8004/payments` | Regista pagamentos com estado `SUCCESS` |
 | **Payment - Métricas** | [http://localhost:8004/metrics](http://localhost:8004/metrics) | Cluster interno (`:8004/metrics`) | Métricas de pedidos e duração do processamento |
+| **Inventory - Stock / Raft** | `http://localhost:8005/inventory/{id}` (`8015`, `8025`) | Cluster interno (`:8005/inventory/{id}`) | Consulta stock em memória e estado Raft (`/raft/status`) |
+| **Inventory - Métricas** | [http://localhost:8005/metrics](http://localhost:8005/metrics) | Cluster interno (`:8005/metrics`) | Métricas de stock, pedidos e Raft (`raft_is_leader`, `raft_current_term`, `raft_commit_index`, `raft_replication_latency_seconds`) |
 | **RabbitMQ - Consola de Gestão** | [http://localhost:15672](http://localhost:15672) | Cluster interno / Port-forward | Web UI RabbitMQ (user: `guest` / pass: `guest`) |
 | **Prometheus Web UI** | [http://localhost:9090](http://localhost:9090) | [http://localhost:30090](http://localhost:30090) | Interface de consulta do Prometheus |
 | **Grafana Dashboard Fase 1** | [http://localhost:3000](http://localhost:3000) | [http://localhost:30300](http://localhost:30300) | Painel Gateway e Catálogo (admin / admin) |
@@ -495,7 +525,7 @@ Com os serviços em execução, aceda aos seguintes URLs:
 
 ---
 
-## 🧪 7. Testes Manuais via Linha de Comandos (cURL / PowerShell)
+## 7. Testes Manuais via Linha de Comandos (cURL / PowerShell)
 
 ```powershell
 # 1. Consultar todos os eventos disponíveis
@@ -504,7 +534,7 @@ curl http://localhost:8000/events
 # 2. Consultar detalhes de um evento específico
 curl http://localhost:8000/events/evt-101
 
-# 3. Iniciar a compra de 2 bilhetes (retorna HTTP 202 Accepted)
+# 3. Iniciar a compra de 2 bilhetes (retorna HTTP 201 Created)
 curl -X POST http://localhost:8000/orders `
   -H "Content-Type: application/json" `
   -d '{"customer_id": 1001, "event_id": "evt-101", "quantity": 2, "total_amount": 170.0, "customer_email": "cliente@ticketmei.pt"}'

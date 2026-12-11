@@ -37,7 +37,10 @@ data:
       - job_name: inventory
         metrics_path: /metrics
         static_configs:
-          - targets: ["inventory:8005"]
+          - targets:
+              - "inventory-0.inventory-headless.ticketmei.svc.cluster.local:8005"
+              - "inventory-1.inventory-headless.ticketmei.svc.cluster.local:8005"
+              - "inventory-2.inventory-headless.ticketmei.svc.cluster.local:8005"
 
       - job_name: kubernetes-cadvisor
         scheme: https
